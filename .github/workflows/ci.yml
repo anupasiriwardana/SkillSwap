@@ -118,6 +118,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Check production dependencies for known vulnerabilities
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Run unit tests
         run: npm test   # GitHub sets CI=true, so Vitest also writes test-results/junit.xml
 
@@ -132,12 +135,80 @@ jobs:
           path: skillswap-app/test-results/junit.xml
           reporter: java-junit   # Vitest's JUnit file uses the same XML format as Maven's
 
+  images:
+    name: Build and scan ${{ matrix.image }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write   # lets the job send scan results to the repo's Security tab
+    strategy:
+      fail-fast: false         # one image failing shouldn't cancel the other's scan
+      matrix:
+        include:
+          - image: api
+            context: skillSwap-API
+          - image: web
+            context: skillswap-app
+    env:
+      IMAGE: skillswap-${{ matrix.image }}:ci
+      TRIVY: aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Build the image
+        # --pull always starts from the newest base image, so its security fixes are included
+        run: docker build --pull -t "$IMAGE" "${{ matrix.context }}"
+
+      - name: Show the image size
+        run: docker image ls "$IMAGE" --format 'Size of {{.Repository}}:{{.Tag}} = {{.Size}}'
+
+      - name: Scan for HIGH and CRITICAL vulnerabilities
+        # Fails the job (exit code 1) when Trivy finds any, except entries in .trivyignore.yaml.
+        # --ignore-unfixed skips findings that have no fixed version yet: nothing to upgrade to.
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v trivy-cache:/root/.cache \
+            -v "$PWD:/repo" \
+            "$TRIVY" image \
+              --scanners vuln \
+              --severity HIGH,CRITICAL \
+              --ignore-unfixed \
+              --ignorefile /repo/.trivyignore.yaml \
+              --exit-code 1 \
+              "$IMAGE"
+
+      - name: Write the full report for the Security tab
+        if: always()
+        # Every severity, never fails: this is the record, the step above is the gate
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v trivy-cache:/root/.cache \
+            -v "$PWD:/repo" \
+            "$TRIVY" image \
+              --scanners vuln \
+              --ignorefile /repo/.trivyignore.yaml \
+              --format sarif \
+              --output /repo/trivy-${{ matrix.image }}.sarif \
+              "$IMAGE"
+
+      - name: Upload the report to the Security tab
+        if: always() && hashFiles(format('trivy-{0}.sarif', matrix.image)) != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3   # v4.39.6
+        with:
+          sarif_file: trivy-${{ matrix.image }}.sarif
+          category: trivy-${{ matrix.image }}   # keeps the two images' results apart
+
   ci-passed:
     name: CI passed
     # Runs even when a job it needs failed. Without this it would be *skipped*, and
     # GitHub counts a skipped required check as passing, so a broken PR could merge.
     if: always()
-    needs: [api-tests, web-checks]
+    needs: [api-tests, web-checks, images]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
