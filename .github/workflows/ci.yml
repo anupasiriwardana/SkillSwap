@@ -16,10 +16,11 @@ permissions:  # The token GitHub gives this workflow can only read the code, plu
   checks: write
 
 jobs:
-  api-unit-tests:
-    name: API unit tests
+  # One Maven run does both: `verify` runs the unit tests (test phase) before the integration tests, and coverage must count both
+  api-tests:
+    name: API unit tests, integration tests and coverage
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: skillSwap-API
@@ -37,51 +38,19 @@ jobs:
           cache: maven
           cache-dependency-path: skillSwap-API/pom.xml
 
-      - name: Run unit tests
-        run: sh ./mvnw -B test
+      - name: Run unit and integration tests with coverage
+        run: sh ./mvnw -B verify      # verify = compile, unit tests, package, integration tests, coverage report, coverage check
 
-      - name: Show test results
-        if: always()           
-          # so they run even when tests failed 
+      - name: Show unit test results
+              # so they run even when tests failed
+        if: always()                        
         uses: dorny/test-reporter@v3
         with:
           name: API unit test results
           path: skillSwap-API/target/surefire-reports/TEST-*.xml
           reporter: java-junit
 
-      - name: Keep the raw test reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: api-unit-test-reports
-          path: skillSwap-API/target/surefire-reports/
-          retention-days: 7
-
-  # unit tests + integration tests --> because coverage must count both
-  api-integration-tests:
-    name: API integration tests and coverage
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: skillSwap-API
-
-    steps:
-      - name: Check out the code
-        uses: actions/checkout@v7
-
-      - name: Install Java 21
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-          cache-dependency-path: skillSwap-API/pom.xml
-
-      - name: Run unit and integration tests with coverage
-        run: sh ./mvnw -B verify      # verify = compile, unit tests, package, integration tests, coverage report, coverage check
-
-      - name: Show test results
+      - name: Show integration test results
         if: always()
         uses: dorny/test-reporter@v3
         with:
@@ -112,7 +81,17 @@ jobs:
           path: skillSwap-API/target/site/jacoco/
           retention-days: 7
 
-  # Runs at the same time as the API jobs: jobs are independent unless one says `needs:`
+      - name: Keep the raw test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-test-reports
+          path: |
+            skillSwap-API/target/surefire-reports/
+            skillSwap-API/target/failsafe-reports/
+          retention-days: 7
+
+  # Runs at the same time as the API job: jobs are independent unless one says `needs:`
   web-checks:
     name: Web lint, tests and build
     runs-on: ubuntu-latest
