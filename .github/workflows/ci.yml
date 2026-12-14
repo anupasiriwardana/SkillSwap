@@ -131,3 +131,24 @@ jobs:
           name: Web unit test results
           path: skillswap-app/test-results/junit.xml
           reporter: java-junit   # Vitest's JUnit file uses the same XML format as Maven's
+
+  ci-passed:
+    name: CI passed
+    # Runs even when a job it needs failed. Without this it would be *skipped*, and
+    # GitHub counts a skipped required check as passing, so a broken PR could merge.
+    if: always()
+    needs: [api-tests, web-checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check that every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}   # e.g. "success failure"
+        run: |
+          echo "Job results: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" != "success" ]; then
+              echo "::error::A required job ended with '$r'"
+              exit 1
+            fi
+          done
