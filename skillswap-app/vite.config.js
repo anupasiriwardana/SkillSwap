@@ -1,8 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 
-// In development the browser talks to Vite only; /api is forwarded to the Spring Boot API,
-// so no CORS setup is needed. In Docker, nginx does the same job.
 export default defineConfig({
   plugins: [react()],
   build: {
@@ -16,6 +14,15 @@ export default defineConfig({
         },
       },
     },
+  },
+  // Vitest reads this block. `npm test` runs every *.test.js(x) file under src/ once and exits.
+  test: {
+    environment: 'jsdom', // a fake browser (document, window, localStorage) inside Node
+    setupFiles: ['./src/test/setup.js'],
+    include: ['src/**/*.test.{js,jsx}'],
+    // On GitHub Actions (CI=true) also write a JUnit XML report for the test-results check
+    reporters: process.env.CI ? ['default', 'junit'] : ['default'],
+    outputFile: { junit: 'test-results/junit.xml' },
   },
   server: {
     port: 5173,
