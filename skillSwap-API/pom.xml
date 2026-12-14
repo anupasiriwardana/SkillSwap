@@ -20,6 +20,7 @@
         <jjwt.version>0.12.6</jjwt.version>
         <springdoc.version>2.8.9</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <testcontainers.version>1.21.4</testcontainers.version>
         <!-- Lowest share of lines the tests must run. Raise it as coverage grows; never lower it. -->
         <jacoco.minimum.line>0.70</jacoco.minimum.line>
         <!-- JaCoCo fills this in with its agent. Empty by default so tests still run without it. -->
