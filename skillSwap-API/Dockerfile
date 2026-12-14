@@ -13,6 +13,9 @@ RUN mvn -B -q -DskipTests package
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
+# Install Alpine security fixes released after the base image was built
+RUN apk upgrade --no-cache
+
 RUN addgroup -S app && adduser -S app -G app
 COPY --from=build /build/target/skillswap-api.jar app.jar
 USER app

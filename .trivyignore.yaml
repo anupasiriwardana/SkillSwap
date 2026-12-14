@@ -1,0 +1,21 @@
+# Vulnerabilities Trivy should not fail the build on.
+# Every entry needs a reason and an expiry date. When it expires, Trivy reports
+# it again, so the decision gets looked at again instead of being forgotten.
+
+vulnerabilities:
+  - id: CVE-2026-47884
+    purls:
+      - pkg:maven/org.springframework/spring-webmvc
+    statement: >-
+      Needs XsltView with a "/**" mapping that renders views. The API only has
+      @RestController JSON endpoints and no XsltView. Only fixed in Spring
+      Framework 7 (Spring Boot 4); the open-source 6.2 line ends at 6.2.19.
+    expired_at: 2027-03-31
+
+  - id: CVE-2026-47890
+    purls:
+      - pkg:maven/org.springframework/spring-webmvc
+    statement: >-
+      Needs Server-Sent Events with view fragments. The API uses neither.
+      Only fixed in Spring Framework 7 (Spring Boot 4).
+    expired_at: 2027-03-31
