@@ -57,7 +57,62 @@ jobs:
           path: skillSwap-API/target/surefire-reports/
           retention-days: 7
 
-  # Runs at the same time as the API job: jobs are independent unless one says `needs:`
+  # unit tests + integration tests --> because coverage must count both
+  api-integration-tests:
+    name: API integration tests and coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: skillSwap-API
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Install Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: skillSwap-API/pom.xml
+
+      - name: Run unit and integration tests with coverage
+        run: sh ./mvnw -B verify      # verify = compile, unit tests, package, integration tests, coverage report, coverage check
+
+      - name: Show test results
+        if: always()
+        uses: dorny/test-reporter@v3
+        with:
+          name: API integration test results
+          path: skillSwap-API/target/failsafe-reports/TEST-*.xml
+          reporter: java-junit
+
+      # Adds a small coverage table to the run's summary page
+      - name: Write coverage summary
+        if: always()
+        run: |
+          CSV=target/site/jacoco/jacoco.csv
+          [ -f "$CSV" ] || exit 0
+          {
+            echo "### API test coverage (unit + integration)"
+            echo "| Counter | Covered |"
+            echo "|---|---|"
+            awk -F, 'NR>1 {lm+=$8; lc+=$9; bm+=$6; bc+=$7}
+              END {printf "| Lines | %.1f%% (%d of %d) |\n| Branches | %.1f%% (%d of %d) |\n",
+                   100*lc/(lm+lc), lc, lm+lc, 100*bc/(bm+bc), bc, bm+bc}' "$CSV"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-coverage-report
+          path: skillSwap-API/target/site/jacoco/
+          retention-days: 7
+
+  # Runs at the same time as the API jobs: jobs are independent unless one says `needs:`
   web-checks:
     name: Web lint, tests and build
     runs-on: ubuntu-latest
