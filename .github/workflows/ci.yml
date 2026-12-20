@@ -160,7 +160,7 @@ jobs:
 
       - name: Build the image
         run: |
-          docker build --pull -t "$IMAGE" \         
+          docker build --pull -t "$IMAGE" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             "${{ matrix.context }}"
