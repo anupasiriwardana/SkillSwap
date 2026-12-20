@@ -1,0 +1,86 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    # Starts when a CI run finishes
+
+concurrency:
+  group: >-
+    ${{ github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.head_branch == 'main' &&
+    'cd-main' || format('cd-nothing-to-do-{0}', github.run_id) }}
+  # GitHub keeps only one waiting run per group, so runs that won't deliver anything (pull
+  # requests, failed CI) get a group of their own and can't push out a waiting delivery.
+  cancel-in-progress: false
+  # cancel-in-progress: false guarantees a Docker Hub push is never cut off mid-upload.
+
+permissions:
+  actions: read   # only needed to download the images from the CI run
+
+jobs:
+  publish:
+    name: Push images to Docker Hub
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'  
+    # event == 'push' (blocks pull requests—even from a fork branch named main)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}   # the commit CI tested
+    outputs:   # exact image references, for the deploy job in Stage 7
+      api: ${{ steps.push.outputs.api }}
+      web: ${{ steps.push.outputs.web }}
+
+    steps:
+      - name: Download the images CI scanned
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Load the images into Docker
+        run: |
+          docker load --input skillswap-api.tar.gz
+          docker load --input skillswap-web.tar.gz
+
+      - name: Log in to Docker Hub
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::Set the DOCKERHUB_USERNAME variable and the DOCKERHUB_TOKEN secret in the repository settings"
+            exit 1
+          fi
+          # --password-stdin keeps the token out of the command line
+          echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+
+      - name: Tag and push
+        id: push
+        run: |
+          TAG="sha-${COMMIT:0:7}"
+          {
+            echo "### Images pushed to Docker Hub"
+            echo "| Image | Tag | Digest |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          for name in api web; do
+            repo="$DOCKERHUB_USERNAME/skillswap-$name"
+            docker tag "skillswap-$name:ci" "$repo:$TAG"
+            docker tag "skillswap-$name:ci" "$repo:main"
+            docker push "$repo:$TAG"    # names this exact commit
+            docker push "$repo:main"    # moves along: always the latest from main
+
+            # Docker Hub's fingerprint of the image. Tags can move, this can't.
+            ref=$(docker image inspect "$repo:$TAG" --format '{{index .RepoDigests 0}}')
+            echo "$name=$ref" >> "$GITHUB_OUTPUT"
+            echo "| \`$repo\` | \`$TAG\` | \`${ref#*@}\` |" >> "$GITHUB_STEP_SUMMARY"
+          done
