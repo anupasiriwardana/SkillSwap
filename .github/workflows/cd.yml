@@ -109,3 +109,60 @@ jobs:
           HOOK: ${{ secrets.RENDER_WEB_DEPLOY_HOOK }}
           IMAGE: docker.io/${{ needs.publish.outputs.web }}
         run: curl --fail --silent --show-error --get --data-urlencode "imgURL=$IMAGE" "$HOOK"
+
+  test-staging:
+    name: Test staging
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read   
+    env:
+      BASE_URL: ${{ vars.STAGING_URL }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+
+    steps:
+      - name: Wait until the new version is running
+        run: |
+          for attempt in $(seq 1 80); do
+            web=$(curl --silent --max-time 60 "$BASE_URL/version.txt" || true)
+            api=$(curl --silent --max-time 60 "$BASE_URL/api/version" || true)
+            if [[ "$web" == *"$COMMIT"* && "$api" == *"$COMMIT"* ]]; then
+              echo "The web app and the API are both running $COMMIT"
+              exit 0
+            fi
+            echo "Attempt $attempt: not running yet"
+            sleep 15
+          done
+          echo "::error::Staging isn't running $COMMIT. Check both services' logs on Render."
+          exit 1
+        timeout-minutes: 25
+
+      - name: Check out the code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}   # the test that belongs to the deployed version
+
+      - name: Install Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install Playwright and its browser
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+
+      - name: Run the browser test
+        working-directory: e2e
+        run: npm test
+
+      - name: Save the screenshot and recording
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-failure
+          path: e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
