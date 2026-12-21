@@ -23,6 +23,10 @@ USER app
 # Size the heap from the container memory limit and use the low-footprint collector
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k"
 
+# The commit this image was built from, shown at /api/version
+ARG APP_COMMIT=unknown
+ENV APP_COMMIT=$APP_COMMIT
+
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=3s --start-period=60s --retries=5 \
   CMD wget -qO- http://localhost:8080/actuator/health | grep -q '"UP"' || exit 1

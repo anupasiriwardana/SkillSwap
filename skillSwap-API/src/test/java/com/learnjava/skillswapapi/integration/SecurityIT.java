@@ -20,6 +20,14 @@ class SecurityIT extends IntegrationTest {
     }
 
     @Test
+    void theRunningVersionIsPublic() {
+        ResponseEntity<JsonNode> response = get("/api/version", null, JsonNode.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().path("commit").asText()).isNotBlank();
+    }
+
+    @Test
     void protectedEndpointsNeedAToken() {
         ResponseEntity<JsonNode> response = get("/api/me/skills", null, JsonNode.class);
 

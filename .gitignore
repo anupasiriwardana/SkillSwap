@@ -32,3 +32,6 @@ logs/
 guides/
 # Trivy reports (Stage 5)
 trivy-*.sarif
+
+# Playwright results (Stage 8)
+test-results/
