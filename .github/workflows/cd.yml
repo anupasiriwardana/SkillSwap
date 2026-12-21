@@ -84,3 +84,28 @@ jobs:
             echo "$name=$ref" >> "$GITHUB_OUTPUT"
             echo "| \`$repo\` | \`$TAG\` | \`${ref#*@}\` |" >> "$GITHUB_STEP_SUMMARY"
           done
+
+  deploy-staging:
+    name: Deploy to staging
+    needs: publish
+    if: vars.STAGING_URL != ''   # skipped until staging is set up
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    environment:
+      name: staging              # holds the two deploy hook secrets
+      url: ${{ vars.STAGING_URL }}
+
+    steps:
+      # A deploy hook is a secret URL. Calling it makes Render run the image given in imgURL.
+      - name: Deploy the API
+        env:
+          HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
+          IMAGE: docker.io/${{ needs.publish.outputs.api }}
+        run: curl --fail --silent --show-error --get --data-urlencode "imgURL=$IMAGE" "$HOOK"
+
+      - name: Deploy the web app
+        env:
+          HOOK: ${{ secrets.RENDER_WEB_DEPLOY_HOOK }}
+          IMAGE: docker.io/${{ needs.publish.outputs.web }}
+        run: curl --fail --silent --show-error --get --data-urlencode "imgURL=$IMAGE" "$HOOK"
