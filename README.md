@@ -105,8 +105,8 @@ All endpoints are under `/api`. Errors use RFC 7807 problem details (`{ status, 
 cd skillSwap-API && ./mvnw test
 ```
 
-The MVP keeps tests to the matching rules. The test needs no database.
+<!-- The MVP keeps tests to the matching rules. The test needs no database. -->
 
-## Not in this MVP
+<!-- ## Not in this MVP
 
-Email verification, password reset, social login, profile photos, notifications, in-app chat, video calls, and the paid Learn / Teach modes.
+Email verification, password reset, social login, profile photos, notifications, in-app chat, video calls, and the paid Learn / Teach modes. -->
